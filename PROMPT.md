@@ -39,8 +39,8 @@ Dota sends JSON with HTTP POST to `http://127.0.0.1:44444`. Config file:
     "uri"        "http://127.0.0.1:44444"
     "timeout"    "5.0"
     "buffer"     "0.050"
-    "throttle"   "0.5"
-    "heartbeat"  "1.0"
+    "throttle"   "0.1"
+    "heartbeat"  "0.1"
     "data"
     {
         "map"    "1"
@@ -49,7 +49,7 @@ Dota sends JSON with HTTP POST to `http://127.0.0.1:44444`. Config file:
 ```
 
 - Used fields: `map.clock_time`, `map.matchid`, `map.game_state`, `map.paused`. `map` can be missing.
-- Clock is negative before 0:00.
+- Clock is negative before 0:00. Dota cuts off the decimals: -49.5 comes as -49, and 0 comes for 2 seconds.
 - Run reminders only when `game_state` is `DOTA_GAMERULES_STATE_PRE_GAME` or `DOTA_GAMERULES_STATE_GAME_IN_PROGRESS`.
 - Answer 200 first, then do the work.
 
@@ -83,7 +83,7 @@ ping runes   | 00:00 | inf | 02:00     | x2            |       | 2     |
 - Bad row (bad time, unknown id, unknown sound in [ ], no text): skip it, print it, and say "oracle reminders have a bad line."
 
 ## Timing
-- Dota sends late, and sometimes nothing for 11 seconds while the game goes on. Count the seconds in the app in its own thread, play reminders from this clock, and correct it with every message. The first message after such a hole has an old clock: ignore a clock that is behind, unless the next one is behind too. Stop it while `map.paused` is true, or if Dota repeats the same clock. No data for 15 seconds (45 while paused): no match.
+- Dota sends late, and sometimes nothing for 11 seconds while the game goes on. Count the seconds in the app in its own thread, play reminders from this clock, and correct it with every message. The first message after such a hole has an old clock: ignore a clock that is behind, unless it is still behind after 1 second. Stop it while `map.paused` is true, or if Dota repeats the same clock. No data for 15 seconds (45 while paused): no match.
 - Every reminder plays once per due time. Remember what was already played.
 - The clock can jump: speech can be up to 5 seconds late, a sound only 2 seconds. Later than that: skip it.
 - New match id: forget what was played. Same id after a disconnect: keep it.

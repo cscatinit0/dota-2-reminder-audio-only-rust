@@ -45,9 +45,9 @@ pub struct Engine {
     // exact clock at a PC time
     sync_clock: f64,
     sync_time: f64,
-    heard: f64, // time of last data
-    runs: bool, // false = paused
-    old: bool,  // last data was too old
+    heard: f64,                // time of last data
+    runs: bool,                // false = paused
+    behind_since: Option<f64>, // Dota sends an older clock than ours since this time
 }
 
 static ENGINE: LazyLock<Mutex<Engine>> = LazyLock::new(|| Mutex::new(Engine::new(root().join("reminders"))));
@@ -74,6 +74,12 @@ pub fn find_file(folder: &Path, hero: &str) -> FileTime {
     (path, time)
 }
 
+/// Dota cuts off the decimals: 100 is 100.0 to 100.99, but in the countdown -49 is -49.99 to -49.0, and 0 is -0.99 to 0.99.
+fn limits(clock: i64) -> (f64, f64) {
+    let clock = clock as f64;
+    (if clock > 0.0 { clock } else { clock - 1.0 }, if clock < 0.0 { clock } else { clock + 1.0 })
+}
+
 impl Engine {
     pub fn new(folder: PathBuf) -> Engine {
         Engine {
@@ -92,7 +98,7 @@ impl Engine {
             sync_time: 0.0,
             heard: 0.0,
             runs: false,
-            old: false,
+            behind_since: None,
         }
     }
 
@@ -181,13 +187,15 @@ impl Engine {
         self.sync_clock + if self.runs { now - self.sync_time } else { 0.0 }
     }
 
-    /// Correct our own clock with the one of Dota. 100 from Dota means 100.0 to 100.99, and it comes a bit late.
+    /// Correct our own clock with the one of Dota. Every message only says between which times the clock is, and the first
+    /// one after a new second makes it exact. It comes a bit late, so our clock can be 0.1 seconds ahead of it.
     fn set_clock(&mut self, clock: i64, stopped: bool, now: f64) {
+        let (low, high) = limits(clock);
         let mut exact = self.exact_clock(now);
-        let clock = clock as f64;
-        if stopped || self.clock.is_none() || exact < clock || exact >= clock + 1.3 {
-            exact = clock;
+        if self.clock.is_none() || exact < low || exact > high + 1.0 {
+            exact = low;
         }
+        exact = exact.min(high + 0.1);
         self.sync_clock = exact;
         self.sync_time = now;
         self.runs = !stopped;
@@ -231,11 +239,12 @@ impl Engine {
             Value::Number(id) => id.to_string(),
             _ => "0".into(),
         };
-        // after 11 seconds of silence Dota first sends an old clock: ignore it. If the next one is behind too, it is right
+        // after 11 seconds of silence Dota first sends an old clock: ignore it. If it is still behind after 1 second, it is right
         self.heard = now;
-        let behind = self.clock.is_some() && id == self.last_match && !paused && (clock as f64) < self.exact_clock(now) - 1.3;
-        self.old = behind && !self.old;
-        if self.old {
+        let behind = self.clock.is_some() && id == self.last_match && !paused && limits(clock).1 + 0.3 < self.exact_clock(now);
+        if !behind {
+            self.behind_since = None;
+        } else if now - *self.behind_since.get_or_insert(now) < 1.0 {
             return vec![];
         }
         // Dota repeats the same clock: it does not run
@@ -351,9 +360,10 @@ mod tests {
     fn play_match(engine: &mut Engine, from: i64, to: i64, id: &str) -> Vec<(i64, String)> {
         let mut all = vec![];
         for clock in from..=to {
-            let now = (clock + 1000) as f64;
+            let now = (clock + 1000) as f64 + 0.5;
             let mut plays = engine.count_seconds(now);
-            plays.extend(engine.read_data(&data(clock, id), now));
+            // in the middle of the second, -4.5 comes as -4
+            plays.extend(engine.read_data(&data((clock as f64 + 0.5).trunc() as i64, id), now));
             all.extend(texts(plays).into_iter().map(|text| (clock, text)));
         }
         all
@@ -431,5 +441,49 @@ mod tests {
         engine.folder.push("nothing");
         assert_eq!(texts(engine.read_data(&data(64, "0"), 1.0)), ["No reminder file."]);
         assert!(engine.read_data(&json!({}), 2.0).is_empty() && engine.clock.is_none());
+    }
+
+    /// Largest error of our clock from 2 seconds after the start, if Dota sends every `step` seconds and the first message
+    /// comes `late` seconds after the clock changed.
+    fn worst_error(step: f64, late: f64, ahead: f64) -> f64 {
+        let mut engine = engine("sync", "a | 90:00");
+        let mut worst: f64 = 0.0;
+        for i in 0..400 {
+            let time = late + f64::from(i) * step; // game clock is 100 + time
+            engine.read_data(&data(100 + time.floor() as i64, "1"), time);
+            if i == 0 {
+                engine.sync_clock += ahead;
+            }
+            if time > 2.0 {
+                worst = worst.max((engine.exact_clock(time) - 100.0 - time).abs());
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn clock_is_exact_soon() {
+        // too far ahead is less exact: 0.1 seconds and the time between two messages
+        for (step, late, ahead) in [(0.167, 0.5, 0.0), (0.167, 0.9, 0.0), (0.167, 0.0, 0.5)] {
+            let worst = worst_error(step, late, ahead);
+            assert!(worst < 0.1 + step + 0.01, "{step} {late} {ahead}: {worst}");
+        }
+    }
+
+    #[test]
+    fn countdown_is_exact() {
+        let mut engine = engine("countdown", "a | -00:03");
+        let mut said = vec![];
+        for i in 0..200 {
+            let time = -9.95 + f64::from(i) * 0.105; // of the game
+            let plays = engine.read_data(&data(time.trunc() as i64, "1"), time + 100.0);
+            said.extend(texts(plays).into_iter().map(|text| (time.floor() as i64, text)));
+            if time > -8.0 {
+                let error = engine.exact_clock(time + 100.0) - time;
+                assert!(error.abs() < 0.12, "{time:.2}: {error:.2}");
+            }
+        }
+        let right = [(-10, "default reminders ready."), (-3, "a"), (0, "Clock is 0 seconds.")];
+        assert_eq!(said, right.map(|(clock, text)| (clock, text.to_string())));
     }
 }
