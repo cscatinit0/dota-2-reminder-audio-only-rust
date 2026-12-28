@@ -51,6 +51,7 @@ The buttons show only icons. Keep the mouse on a button to see its name.
 
 - **Edit**: click a cell. Enter = ready, Tab = next cell, Escape = cancel.
 - **Add**: makes an empty rule below the selected one. It is off until you write its text.
+- **Play**: click the icon right after the reminder to hear its text once, with its voice and speed. While it plays the icon is a red square, click it to stop. It works also for rules that are off or not saved, but not while muted.
 - **Duplicate**, **Delete**: click the icons at the end of a row. The Delete key works too. The app asks before it deletes.
 - **Drag** a row with the mouse to move it. Rules of the same time play one after another, top rule first.
 - **Checkbox**: turn a rule (one reminder line) on or off without deleting it. The Space key does the same for the selected rule. The checkbox at the top turns all rules on or off.

@@ -133,6 +133,7 @@ One native window that draws everything itself in a bitmap, text fields and list
 - Middle: table with all reminders, same columns as the file. Bad rows are red.
 - Bottom: Add, Undo, Redo, "Save and apply", and on the right "MUTED" while muted.
 - Edit in the table: one click on a cell, or Enter, opens a field over the cell: Enter = ready, Tab = next cell, Escape = cancel. Show a short hint at the bottom right, in red if the value is wrong. `count` is a number control, reminder, end, TTS and speed have a list.
+- Column with a play icon right after the reminder column: reads the text once (or plays the sound once), with the voice and speed of the row, as the table shows it, also if the rule is off or not saved. While it plays the icon is a red stop icon, a click stops it. Play on another row, or a change of the table, stops the old one. Never stop reminders of the match with it.
 - Icons at the end of each row: duplicate and delete, delete turns red under the mouse. The Delete key works too. Ask before deleting. Rows can be dragged to another place, a gold line shows where.
 - Add makes an empty rule below the selected one and opens its text. A rule without text is always disabled, it turns on when it gets a text.
 - Changes stay in the table until "Save and apply" writes the file. Unsaved changes: show it in the title, and ask before choosing another hero or closing.

@@ -48,6 +48,7 @@ Rust code is in `src`, pictures and texts in `assets` (all inside the exe). The 
 - The window only edits the text files. It keeps comments and other lines as they are.
 - A disabled reminder is a row with `//` in front and at least 6 `|`, so other comments are not shown. The window shows it in gray.
 - Cells are edited in the table: one click or Enter opens a field over the cell (`editor`). Rows can be dragged. Duplicate and Delete are icons beside the table. Delete asks first.
+- The Play icon after the reminder reads its text once, without `count` (`play_row` in `gui.rs`, `start_preview` in `sound.rs`). Every preview has a number, reminders of the match have 0: so Stop, a click on another Play or a change of the table stops only the preview. It never makes a row glow.
 - Text fields and the open list are controls of Windows, all other parts are drawn. Windows can call `window_proc` again from inside of its functions, so message boxes open only after the work is done: set `question`, handle it in `answer`.
 - Add makes a row without text below the selected one. A row without text is always disabled, it turns on when it gets a text.
 - Mute silences everything at once, also a text that is being spoken, and is not saved. The volume bar beside it changes beeps and speech, from the next one on. 100 = as loud as the files and voices are.

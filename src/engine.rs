@@ -27,6 +27,7 @@ pub struct Play {
     pub speed: f64,
     pub count: u32,
     pub voice: String,
+    pub preview: u32, // number of this preview, 0 = reminder of the match
 }
 
 /// All times are seconds of the PC since the app started.
@@ -155,7 +156,7 @@ impl Engine {
         }
         let mut plays = vec![];
         if !text.is_empty() {
-            plays.push(Play { sound: None, text, speed: 1.0, count: 1, voice: self.voice.clone() });
+            plays.push(Play { sound: None, text, speed: 1.0, count: 1, voice: self.voice.clone(), preview: 0 });
         }
         for rule in self.rules.clone() {
             if clock < rule.start {
@@ -176,6 +177,7 @@ impl Engine {
                 speed: rule.speed,
                 count: rule.count,
                 voice: voice.clone(),
+                preview: 0,
             });
             self.fired.push(rule);
         }

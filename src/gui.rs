@@ -23,7 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::draw::*;
-use crate::engine::{self, FileTime};
+use crate::engine::{self, FileTime, Play};
 use crate::file::ReminderFile;
 use crate::rules::{COLUMNS, Cells, Rule, split_row};
 use crate::{log, root, sound, voices};
@@ -43,6 +43,7 @@ const BOTTOM: i32 = 58; // height below the table
 const EDGE: i32 = 12; // space left and right
 const ROW: i32 = 32;
 const CHECK_WIDTH: i32 = 42;
+const PLAY_WIDTH: i32 = 34; // column of the Play icons, after the first column
 const ICONS_WIDTH: i32 = 74; // Duplicate and Delete beside the table
 const ROW_ICONS: [(usize, i32, &str); 2] = [(1, 20, "Duplicate"), (2, 54, "Delete")]; // column in icons.png, x, name
 const BAR: i32 = 12; // scrollbars
@@ -60,7 +61,7 @@ const DIGIT_STEP: i32 = 24; // from one digit to the next, the light overlaps
 
 /// Columns in the order of the window: number in `COLUMNS`, width, help while a cell is open.
 const SHOWN: [(usize, i32, &str); 7] = [
-    (TEXT_CELL, 330, "text to speak, or [beep] or [ping] for a sound"),
+    (TEXT_CELL, 280, "text to speak, or [beep] or [ping] for a sound"),
     (1, 76, "first time, mm:ss, empty = 00:00"),
     (3, 92, "play again after mm:ss, empty = once"),
     (END, 76, "last time, mm:ss or inf"),
@@ -97,6 +98,7 @@ enum Hit {
     Border(usize), // right side of a column in the header
     Check(usize),
     Cell(usize, Option<usize>),
+    Play(usize),        // row
     Icon(usize, usize), // row, number in ROW_ICONS
     EditorArrow,
     ScrollDown, // scrollbars
@@ -200,6 +202,7 @@ struct App {
     rows: Vec<Row>,
     selected: Option<usize>,          // line number
     glowing: HashMap<usize, Instant>, // line number -> time when the rule played
+    playing: Option<usize>,           // line number of the rule that plays because the user clicked on Play
     widths: [i32; 7],
     top: usize, // first visible row
     left: i32,  // pixels
@@ -354,6 +357,7 @@ impl App {
             rows: vec![],
             selected: None,
             glowing: HashMap::new(),
+            playing: None,
             widths: SHOWN.map(|column| column.1),
             top: 0,
             left: 0,
@@ -407,7 +411,7 @@ impl App {
     }
 
     fn table_width(&self) -> i32 {
-        CHECK_WIDTH + self.widths.iter().sum::<i32>()
+        CHECK_WIDTH + self.widths.iter().sum::<i32>() + PLAY_WIDTH
     }
 
     fn layout(&self) -> Layout {
@@ -447,7 +451,8 @@ impl App {
 
     /// Left side of a column.
     fn column_x(&self, column: usize) -> i32 {
-        EDGE + 2 + CHECK_WIDTH - self.left + self.widths[..column].iter().sum::<i32>()
+        let play = if column > 0 { PLAY_WIDTH } else { 0 };
+        EDGE + 2 + CHECK_WIDTH - self.left + self.widths[..column].iter().sum::<i32>() + play
     }
 
     /// Top of a row. It can be above or below the visible part.
@@ -532,6 +537,7 @@ impl App {
         }
         match row < self.rows.len() {
             true if x < self.column_x(0) => Hit::Check(row),
+            true if (self.column_x(0) + self.widths[0]..self.column_x(1)).contains(&x) => Hit::Play(row),
             true => Hit::Cell(row, (0..7).find(|&column| x < self.column_x(column) + self.widths[column])),
             false => Hit::None,
         }
@@ -563,7 +569,7 @@ impl App {
     fn redraw_hit(&self, hit: Hit) {
         match hit {
             Hit::Button(button) => self.redraw(self.button_area(button)),
-            Hit::Icon(row, _) => self.redraw_row(row),
+            Hit::Play(row) | Hit::Icon(row, _) => self.redraw_row(row),
             Hit::ScrollDown => self.redraw(self.layout().down),
             Hit::ScrollRight => self.redraw(self.layout().right),
             Hit::ScrollArrow(arrow) => self.redraw(self.layout().arrows[arrow]),
@@ -778,6 +784,9 @@ impl App {
                 let area = rect(x + 4, y, x + self.widths[column] - 4, y + ROW);
                 self.canvas.text(&self.rows[number].cells[shown.0], area, Font::Text, ink, LEFT);
             }
+            let plays = self.playing == Some(self.rows[number].line);
+            let (column, color) = if plays { (10, 3) } else { (9, 0) };
+            self.draw_icon(column, color, self.column_x(1) - PLAY_WIDTH / 2, y + ROW / 2);
             self.canvas.set_clip(overlap(&clip, &icons));
             self.canvas.fill(rect(icons.left, y, icons.right, y + ROW), back);
             for (i, (column, x, _)) in ROW_ICONS.into_iter().enumerate() {
@@ -897,6 +906,9 @@ impl App {
         if let Ok(found) = self.found.1.try_recv() {
             self.show_voices(found);
         }
+        if !sound::has_preview() {
+            self.show_playing(None);
+        }
         if self.is_covered() {
             return;
         }
@@ -987,6 +999,7 @@ impl App {
         if self.file_time.as_ref() == Some(&file_time) {
             return;
         }
+        self.stop_playing();
         let path = root().join("reminders").join(format!("{}.txt", file_time.0));
         let source = &file_time.1.0;
         match ReminderFile::open(path, source) {
@@ -1071,6 +1084,7 @@ impl App {
 
     /// Change the table only. The file changes with Save and apply.
     fn change(&mut self, action: impl FnOnce(&mut ReminderFile)) {
+        self.stop_playing(); // the line numbers change
         if let Some(file) = &mut self.file {
             self.undo.push(file.lines.clone());
             self.redo.clear();
@@ -1083,6 +1097,7 @@ impl App {
         if self.editor.is_some() {
             return self.close_editor(); // Ctrl+Z in an open cell only closes it
         }
+        self.stop_playing();
         let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
         if let Some(file) = &mut self.file
             && let Some(lines) = from.pop()
@@ -1110,6 +1125,53 @@ impl App {
         } else {
             self.change(|file| file.toggle(&[line]));
         }
+    }
+
+    /// Read this text now, once, also if the rule is off or not saved. If it plays already: stop it.
+    fn play_row(&mut self, row: usize) {
+        let line = self.rows[row].line;
+        let stop = self.playing == Some(line);
+        self.stop_playing();
+        if stop {
+            return;
+        }
+        if sound::MUTED.load(Relaxed) {
+            return self.show_status("MUTED", RED);
+        }
+        let Some(file) = &self.file else { return };
+        let Some(rule) = Rule::read(&file.rows[&line].join("|")) else {
+            return self.show_status("Can not play this rule", RED);
+        };
+        let voice = if rule.voice.is_empty() { voices::read_voice(file.voice()).unwrap_or_default() } else { rule.voice };
+        sound::start_preview(Play { sound: rule.sound, text: rule.text, speed: rule.speed, count: 1, voice, preview: 0 });
+        self.show_playing(Some(line));
+    }
+
+    fn stop_playing(&mut self) {
+        sound::stop_preview();
+        self.show_playing(None);
+    }
+
+    /// Stop instead of Play on the icon of this line.
+    fn show_playing(&mut self, line: Option<usize>) {
+        if line == self.playing {
+            return;
+        }
+        for row in [self.playing, line].into_iter().flatten().filter_map(|line| self.find_row(line)) {
+            self.redraw_row(row);
+        }
+        self.playing = line;
+        if let Hit::Play(row) = self.hover
+            && self.editor.is_none()
+        {
+            self.show_status(self.play_name(row), DIM);
+        }
+    }
+
+    /// Name of the Play icon.
+    fn play_name(&self, row: usize) -> &'static str {
+        let plays = self.rows.get(row).is_some_and(|row| self.playing == Some(row.line));
+        if plays { "Stop" } else { "Play" }
     }
 
     fn duplicate(&mut self) {
@@ -1565,7 +1627,7 @@ impl App {
         if !matches!((hit, opened), (Hit::Hero, Some(ListOf::Hero)) | (Hit::Voice, Some(ListOf::Voice))) {
             self.close_list();
         }
-        if !self.finish_edit() && matches!(hit, Hit::Check(_) | Hit::Cell(..) | Hit::Icon(..) | Hit::CheckAll) {
+        if !self.finish_edit() && matches!(hit, Hit::Check(_) | Hit::Cell(..) | Hit::Play(_) | Hit::Icon(..) | Hit::CheckAll) {
             return; // wrong value, stay in the cell
         }
         if hit != Hit::Hero && unsafe { GetFocus() } == self.hero_edit {
@@ -1588,7 +1650,7 @@ impl App {
         if self.press != Press::None {
             unsafe { SetCapture(self.window) };
         }
-        if let Hit::Check(row) | Hit::Cell(row, _) | Hit::Icon(row, _) = hit {
+        if let Hit::Check(row) | Hit::Cell(row, _) | Hit::Play(row) | Hit::Icon(row, _) = hit {
             self.focus_on(Focus::Table);
             self.select(self.rows[row].line);
         }
@@ -1603,6 +1665,7 @@ impl App {
             }
             Hit::CheckAll if !self.rows.is_empty() => self.change(ReminderFile::toggle_all),
             Hit::Check(_) => self.toggle(),
+            Hit::Play(row) => self.play_row(row),
             Hit::Icon(_, 0) => self.duplicate(),
             Hit::Icon(..) => self.delete(),
             Hit::Volume | Hit::ScrollDown | Hit::ScrollRight => self.mouse_move(x, y),
@@ -1686,8 +1749,9 @@ impl App {
         }
         if self.editor.is_none() {
             match (old, hit) {
+                (_, Hit::Play(row)) => self.show_status(self.play_name(row), DIM),
                 (_, Hit::Icon(_, icon)) => self.show_status(ROW_ICONS[icon].2, DIM),
-                (Hit::Icon(..), _) => self.show_status("", RED),
+                (Hit::Play(_) | Hit::Icon(..), _) => self.show_status("", RED),
                 _ => {}
             }
         }
@@ -1832,7 +1896,7 @@ impl App {
 
     fn cursor(&self, x: i32, y: i32) -> PCWSTR {
         match self.hit(x, y) {
-            Hit::Volume | Hit::Icon(..) => IDC_HAND,
+            Hit::Volume | Hit::Play(_) | Hit::Icon(..) => IDC_HAND,
             Hit::Border(_) => IDC_SIZEWE,
             _ => IDC_ARROW,
         }

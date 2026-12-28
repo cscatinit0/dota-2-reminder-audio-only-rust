@@ -19,6 +19,8 @@ const BEEP_VOLUME: f64 = 0.5; // 0 to 1, at volume 100
 const RATE: u32 = 44100;
 
 pub static MUTED: AtomicBool = AtomicBool::new(false);
+static PREVIEW: AtomicU32 = AtomicU32::new(0); // number of the rule that plays because the user clicked on Play, 0 = none
+static LAST_PREVIEW: AtomicU32 = AtomicU32::new(0);
 static VOLUME: LazyLock<AtomicU32> = LazyLock::new(|| AtomicU32::new(saved_volume())); // 0 to 100
 static ONE_SOUND: Mutex<()> = Mutex::new(()); // one sound at a time
 static SPEAKER: LazyLock<Mutex<Sender<Text>>> = LazyLock::new(|| {
@@ -30,6 +32,26 @@ static SPEAKER: LazyLock<Mutex<Sender<Text>>> = LazyLock::new(|| {
 struct Text {
     play: Play,
     done: Sender<()>,
+}
+
+/// True if this must be silent now: muted, or a preview that the user stopped. Reminders of the match have the number 0.
+fn stops(preview: u32) -> bool {
+    MUTED.load(Relaxed) || preview != 0 && preview != PREVIEW.load(Relaxed)
+}
+
+/// Play one rule because the user wants to hear it. Another preview stops.
+pub fn start_preview(play: Play) {
+    let preview = LAST_PREVIEW.fetch_add(1, Relaxed) + 1;
+    PREVIEW.store(preview, Relaxed);
+    play_all(vec![Play { preview, ..play }]);
+}
+
+pub fn stop_preview() {
+    PREVIEW.store(0, Relaxed);
+}
+
+pub fn has_preview() -> bool {
+    PREVIEW.load(Relaxed) != 0
 }
 
 pub fn volume() -> u32 {
@@ -57,22 +79,24 @@ pub fn play_all(plays: Vec<Play>) {
     }
     thread::spawn(move || {
         for play in plays {
+            let preview = play.preview;
             match play.sound {
-                Some(sound) => play_sound(sound, play.count),
+                Some(sound) => play_sound(sound, play.count, preview),
                 None => speak(play),
             }
+            let _ = PREVIEW.compare_exchange(preview, 0, Relaxed, Relaxed); // ready, the window shows it
         }
     });
 }
 
 pub fn beep() {
-    thread::spawn(|| play_sound(Sound::Beep, 1));
+    thread::spawn(|| play_sound(Sound::Beep, 1, 0));
 }
 
-fn play_sound(sound: Sound, count: u32) {
+fn play_sound(sound: Sound, count: u32, preview: u32) {
     let _one = ONE_SOUND.lock();
     for i in 0..count {
-        if MUTED.load(Relaxed) {
+        if stops(preview) {
             return;
         }
         if i > 0 {
@@ -130,7 +154,7 @@ fn run_speaker(texts: Receiver<Text>) {
     let mut voice = None;
     for Text { play, done } in texts {
         for _ in 0..play.count {
-            if MUTED.load(Relaxed) {
+            if stops(play.preview) {
                 break;
             }
             log(&play.text);
@@ -160,7 +184,7 @@ fn speak_now(voice: &mut Option<(ISpVoice, String)>, play: &Play) -> windows::co
         voice.SetVolume(volume() as u16)?;
         voice.Speak(&HSTRING::from(&play.text), (SPF_ASYNC.0 | SPF_IS_NOT_XML.0) as u32, None)?;
         while voice.WaitUntilDone(100).is_ok() && !is_done(voice)? {
-            if MUTED.load(Relaxed) {
+            if stops(play.preview) {
                 voice.Speak(PCWSTR::null(), SPF_PURGEBEFORESPEAK.0 as u32, None)?; // silence at once
                 break;
             }
@@ -183,6 +207,18 @@ fn rate(speed: f64) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stops_only_the_preview() {
+        assert!(!stops(0) && stops(1));
+        PREVIEW.store(2, Relaxed); // the user clicked on another one
+        assert!(!stops(0) && stops(1) && !stops(2));
+        MUTED.store(true, Relaxed);
+        assert!(stops(0) && stops(2));
+        MUTED.store(false, Relaxed);
+        stop_preview();
+        assert!(stops(2) && !has_preview());
+    }
 
     #[test]
     fn makes_sounds() {
