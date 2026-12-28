@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Dota 2 reminders">
+  <!-- Orrery, own drawing in the style of Oracle. Three planets are the clock: inner = hour, middle = minute, outer = second.
+       Opened in a browser they show the time of the PC. Inside a page (img) scripts do not run, there they only turn. -->
+  <style>
+    .turn { transform-origin: 512px 512px; animation: turn linear infinite; }
+    #hour { animation-duration: 60s; }
+    #minute { animation-duration: 20s; }
+    #second { animation-duration: 6s; }
+    @keyframes turn { to { transform: rotate(360deg); } }
+  </style>
+  <defs>
+    <linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="260" y1="60" x2="760" y2="960"><stop offset="0" stop-color="#ffe9a0"/><stop offset=".35" stop-color="#d6b054"/><stop offset=".7" stop-color="#8c6626"/><stop offset="1" stop-color="#5a3f18"/></linearGradient>
+    <linearGradient id="brass2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5d98a"/><stop offset="1" stop-color="#8c6626"/></linearGradient>
+    <radialGradient id="night" gradientUnits="userSpaceOnUse" cx="512" cy="540" r="740"><stop offset="0" stop-color="#126e8e"/><stop offset="1" stop-color="#040e26"/></radialGradient>
+    <radialGradient id="plate" gradientUnits="userSpaceOnUse" cx="452" cy="432" r="560"><stop offset="0" stop-color="#28bcbe"/><stop offset="1" stop-color="#064a62"/></radialGradient>
+    <radialGradient id="sun" cx=".33" cy=".3" r=".85"><stop offset="0" stop-color="#ffe896"/><stop offset="1" stop-color="#6e4e1e"/></radialGradient>
+    <radialGradient id="gem" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ff7882"/><stop offset="1" stop-color="#780822"/></radialGradient>
+    <radialGradient id="hourBall" cx=".5" cy=".75" r=".8"><stop offset="0" stop-color="#ffeca0"/><stop offset="1" stop-color="#96621e"/></radialGradient><radialGradient id="minuteBall" cx=".5" cy=".75" r=".8"><stop offset="0" stop-color="#e1ffff"/><stop offset="1" stop-color="#1e96af"/></radialGradient><radialGradient id="secondBall" cx=".5" cy=".75" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cdebfa"/></radialGradient>
+    <radialGradient id="hourLight"><stop offset=".4" stop-color="#ffcd5a" stop-opacity=".9"/><stop offset="1" stop-color="#ffcd5a" stop-opacity="0"/></radialGradient><radialGradient id="minuteLight"><stop offset=".4" stop-color="#5af0ff" stop-opacity=".9"/><stop offset="1" stop-color="#5af0ff" stop-opacity="0"/></radialGradient><radialGradient id="secondLight"><stop offset=".4" stop-color="#bef5ff" stop-opacity=".9"/><stop offset="1" stop-color="#bef5ff" stop-opacity="0"/></radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="8" dy="12" stdDeviation="10" flood-color="#000810" flood-opacity=".75"/></filter>
+    <clipPath id="tile"><rect width="1024" height="1024" rx="150"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#night)"/>
+    <g fill="#96e1ff"><circle cx="261" cy="330" r="2" opacity=".8"/><circle cx="425" cy="510" r="3" opacity=".3"/><circle cx="88" cy="40" r="5" opacity=".7"/><circle cx="959" cy="316" r="2" opacity=".4"/><circle cx="552" cy="569" r="3" opacity=".5"/><circle cx="818" cy="196" r="2" opacity=".5"/><circle cx="239" cy="985" r="2" opacity=".8"/><circle cx="846" cy="286" r="3" opacity=".4"/><circle cx="188" cy="337" r="3" opacity=".8"/><circle cx="908" cy="769" r="3" opacity=".3"/><circle cx="885" cy="640" r="3" opacity=".8"/><circle cx="417" cy="538" r="3" opacity=".4"/><circle cx="273" cy="504" r="3" opacity=".3"/><circle cx="987" cy="977" r="3" opacity=".3"/><circle cx="950" cy="318" r="3" opacity=".7"/><circle cx="219" cy="443" r="5" opacity=".7"/><circle cx="315" cy="461" r="5" opacity=".4"/><circle cx="258" cy="332" r="3" opacity=".3"/><circle cx="103" cy="67" r="5" opacity=".8"/><circle cx="307" cy="551" r="5" opacity=".8"/><circle cx="371" cy="168" r="3" opacity=".3"/><circle cx="442" cy="955" r="3" opacity=".8"/><circle cx="667" cy="471" r="3" opacity=".4"/><circle cx="384" cy="466" r="3" opacity=".8"/><circle cx="591" cy="223" r="3" opacity=".3"/><circle cx="879" cy="83" r="3" opacity=".5"/><circle cx="803" cy="616" r="3" opacity=".3"/><circle cx="359" cy="977" r="3" opacity=".5"/><circle cx="490" cy="46" r="2" opacity=".5"/><circle cx="734" cy="104" r="3" opacity=".8"/><circle cx="711" cy="1002" r="3" opacity=".3"/><circle cx="350" cy="315" r="3" opacity=".4"/><circle cx="813" cy="687" r="5" opacity=".7"/><circle cx="716" cy="857" r="2" opacity=".5"/><circle cx="652" cy="216" r="5" opacity=".5"/><circle cx="159" cy="276" r="5" opacity=".7"/><circle cx="182" cy="359" r="2" opacity=".5"/><circle cx="65" cy="485" r="3" opacity=".5"/><circle cx="822" cy="843" r="3" opacity=".5"/><circle cx="605" cy="119" r="5" opacity=".4"/><circle cx="454" cy="958" r="3" opacity=".3"/><circle cx="80" cy="83" r="2" opacity=".8"/><circle cx="192" cy="629" r="3" opacity=".7"/><circle cx="61" cy="579" r="5" opacity=".7"/><circle cx="275" cy="349" r="2" opacity=".3"/><circle cx="874" cy="561" r="3" opacity=".6"/><circle cx="687" cy="225" r="5" opacity=".4"/><circle cx="267" cy="469" r="5" opacity=".6"/><circle cx="57" cy="244" r="5" opacity=".6"/><circle cx="274" cy="682" r="5" opacity=".4"/><circle cx="530" cy="212" r="2" opacity=".3"/><circle cx="280" cy="279" r="3" opacity=".7"/><circle cx="233" cy="810" r="3" opacity=".6"/><circle cx="910" cy="287" r="3" opacity=".5"/><circle cx="72" cy="932" r="3" opacity=".7"/><circle cx="139" cy="603" r="5" opacity=".8"/><circle cx="689" cy="911" r="2" opacity=".6"/><circle cx="416" cy="115" r="5" opacity=".4"/><circle cx="972" cy="914" r="3" opacity=".5"/><circle cx="323" cy="692" r="5" opacity=".8"/></g>
+    <path d="M605.9 29.0A492 492 0 1 1 418.1 29.0L423.1 54.9A404 404 0 1 0 600.9 54.9Z" fill="url(#brass)" filter="url(#shadow)"/>
+    <path d="M613.0 44.8A478 478 0 1 1 411.0 44.8L412.8 53.0A418 418 0 1 0 611.2 53.0Z" fill="#1f9aa6"/>
+    <g filter="url(#shadow)"><g transform="translate(958.0 504.2) rotate(89)"><rect x="-47" y="-41" width="94" height="82" rx="7" fill="url(#brass2)"/><ellipse rx="24" ry="20" transform="rotate(-89)" fill="url(#gem)"/></g><g transform="translate(880.6 733.4) rotate(121)"><rect x="-47" y="-41" width="94" height="82" rx="7" fill="url(#brass2)"/><ellipse rx="24" ry="20" transform="rotate(-121)" fill="url(#gem)"/></g><g transform="translate(715.6 879.2) rotate(151)"><rect x="-47" y="-41" width="94" height="82" rx="7" fill="url(#brass2)"/><ellipse rx="24" ry="20" transform="rotate(-151)" fill="url(#gem)"/></g><g transform="translate(308.4 879.2) rotate(209)"><rect x="-47" y="-41" width="94" height="82" rx="7" fill="url(#brass2)"/><ellipse rx="24" ry="20" transform="rotate(-209)" fill="url(#gem)"/></g><g transform="translate(143.4 733.4) rotate(239)"><rect x="-47" y="-41" width="94" height="82" rx="7" fill="url(#brass2)"/><ellipse rx="24" ry="20" transform="rotate(-239)" fill="url(#gem)"/></g><g transform="translate(66.0 504.2) rotate(271)"><rect x="-47" y="-41" width="94" height="82" rx="7" fill="url(#brass2)"/><ellipse rx="24" ry="20" transform="rotate(-271)" fill="url(#gem)"/></g></g>
+    <circle cx="512" cy="512" r="342" fill="url(#brass)" filter="url(#shadow)"/>
+    <circle cx="520" cy="504" r="298" fill="url(#plate)"/>
+    <g fill="none" stroke="url(#brass)" stroke-width="8" filter="url(#shadow)"><circle cx="512" cy="512" r="164"/><circle cx="512" cy="512" r="214"/><circle cx="512" cy="512" r="262"/></g>
+    <circle cx="405.0" cy="326.7" r="11" fill="url(#sun)"/><circle cx="601.6" cy="265.8" r="11" fill="url(#sun)"/><circle cx="252.5" cy="548.5" r="11" fill="url(#sun)"/><circle cx="619.0" cy="697.3" r="11" fill="url(#sun)"/>
+    <g filter="url(#shadow)"><path d="M490 878L446 858L438 952L486 964ZM534 878L578 858L586 952L538 964Z" fill="url(#brass2)"/><path d="M512 798L546 862L536 952H488L478 862Z" fill="url(#sun)"/></g>
+    <path d="M453.6 527.7A80 80 0 1 0 524.9 571.1A54 54 0 1 1 453.6 527.7Z" fill="url(#brass2)" filter="url(#shadow)"/>
+    <circle cx="512" cy="512" r="110" fill="url(#sun)" filter="url(#shadow)"/>
+    <g id="hour" class="turn"><circle cx="512" cy="348" r="80" fill="url(#hourLight)"/><circle cx="512" cy="348" r="38" fill="url(#hourBall)"/></g>
+    <g id="minute" class="turn"><circle cx="512" cy="298" r="65" fill="url(#minuteLight)"/><circle cx="512" cy="298" r="31" fill="url(#minuteBall)"/></g>
+    <g id="second" class="turn"><circle cx="512" cy="250" r="50" fill="url(#secondLight)"/><circle cx="512" cy="250" r="24" fill="url(#secondBall)"/></g>
+  </g>
+  <script>
+    // real speed, and start at the time of the PC
+    const now = new Date(), seconds = now.getHours() % 12 * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
+    for (const [id, turn] of [["hour", 43200], ["minute", 3600], ["second", 60]]) {
+      const style = document.getElementById(id).style;
+      style.animationDuration = turn + "s";
+      style.animationDelay = -(seconds % turn) + "s";
+    }
+  </script>
+</svg>

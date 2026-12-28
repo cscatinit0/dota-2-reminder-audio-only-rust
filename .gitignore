@@ -1,0 +1,5 @@
+target/
+*.exe
+last_hero.txt
+volume.txt
+.root

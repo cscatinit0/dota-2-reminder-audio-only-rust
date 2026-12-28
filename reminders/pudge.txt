@@ -1,0 +1,12 @@
+// default.txt is used when the chosen hero has no file of its own. A new hero file starts as a copy of it.
+// interval empty = once. end empty = inf. speed empty = x1. count = times in a row, empty = 1.
+/* [beep] and [ping] = sound. Other text is spoken.
+   voice = id from TTS_options.txt, empty = voice of the TTS line. TTS line can be id or name.
+   Changes work without app restart. */
+
+TTS: 2
+
+reminder                 | start  | end    | interval  | reading speed | count | voice |
+[beep]                   | 00:00  | inf    | 00:15     |               |       |
+ping runes               | 00:00  | inf    | 02:00     | x2            |       |
+[ping]                   | 00:00  | inf    |           |               |       |       |

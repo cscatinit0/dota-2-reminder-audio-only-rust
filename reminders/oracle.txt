@@ -1,0 +1,30 @@
+// Oracle.
+/* [beep] and [ping] = sound. Other text is spoken.
+   voice = id from TTS_options.txt, empty = voice of the TTS line. TTS line can be id or name.
+   Changes work without app restart. */
+
+// id | voice                         | language | gender
+// 1  | Microsoft Hazel Desktop       | en-GB    | Female
+// 2  | Microsoft Hazel               | en-GB    | Female
+// 3  | Microsoft Zira Desktop        | en-US    | Female
+// 4  | Microsoft George              | en-GB    | Male
+// 5  | Microsoft Susan               | en-GB    | Female
+TTS: 4
+
+reminder                   | start | end   | interval  | reading speed | count | voice |
+60  Ping  Prognosticate!   | 05:00 | inf   | 02:00     |               |       | 1     |
+30 Prognosticate!          | 05:30 | inf   | 02:00     |               |       | 1     |
+15 Prognosticate!          | 05:45 | inf   | 02:00     |               |       | 1     |
+[ping]                     | 01:59 | inf   | 02:00     |               |       |       |
+now Prognosticate!         | 06:00 | inf   | 02:00     |               | 2     | 1     |
+Wisdon 60                  | 06:00 | inf   | 7:00      |               |       | 4     |
+Wisdon 30                  | 06:30 | inf   | 7:00      |               |       | 4     |
+now Wisdon now             | 06:57 | inf   | 7:00      |               |       | 4     |
+pull                       | 001:48 | inf   | 1:00      |               |       |       |
+//creep                      | 01:40 | inf   | 1:00      |               |       |       |
+creep                      | 01:10 | inf   | 1:00      |               |       |       |
+bounty 30                  | 03:30 | inf   | 4:00      |               |       |       |
+Gank mid.                  | 05:00 | 11:00 | 02:00     |               |       | 4     |
+30  Lotus.                 | 02:30 | 10:00 | 03:00     |               |       |       |
+10  Lotus.                 | 02:50 | 10:00 | 03:00     |               |       |       |
+now Lotus.                 | 02:55 | 10:00 | 03:00     |               |       |       |
