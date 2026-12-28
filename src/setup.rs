@@ -69,7 +69,7 @@ fn set_autostart() {
             let _ = fs::remove_file(Path::new(&data).join(r"Microsoft\Windows\Start Menu\Programs\Startup").join(old));
         }
     }
-    print!("Start with Windows? y/n: ");
+    print!("Start with Windows? y/N (Enter = no): ");
     let _ = stdout().flush();
     let mut answer = String::new();
     let _ = stdin().read_line(&mut answer);

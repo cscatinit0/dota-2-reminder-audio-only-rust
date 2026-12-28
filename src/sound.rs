@@ -15,7 +15,9 @@ use crate::engine::Play;
 use crate::rules::Sound;
 use crate::{log, root, voices};
 
-const BEEP_VOLUME: f64 = 0.5; // 0 to 1, at volume 100
+// 0 to 1, at volume 100: as loud as the voices of Windows (-18 LUFS). High tones sound louder, so ping is smaller
+const BEEP_VOLUME: f64 = 0.19;
+const PING_VOLUME: f64 = 0.15;
 const RATE: u32 = 44100;
 
 pub static MUTED: AtomicBool = AtomicBool::new(false);
@@ -72,6 +74,16 @@ pub fn save_volume() -> std::io::Result<()> {
     std::fs::write(root().join("volume.txt"), volume().to_string())
 }
 
+/// Volume of a rule: `percent` of the volume of the app. Never 0 by rounding.
+fn part_of(volume: u32, percent: u32) -> u32 {
+    if volume == 0 || percent == 0 { 0 } else { ((volume * percent + 50) / 100).max(1) }
+}
+
+/// Volume 0 to 100 -> 0 to 1. Speech of Windows gets 0.25 dB quieter with each step, so the sounds must do the same.
+fn loudness(volume: u32) -> f64 {
+    if volume == 0 { 0.0 } else { 10f64.powf((f64::from(volume) - 100.0) * 0.25 / 20.0) }
+}
+
 /// Play in the background, one after another, first one first.
 pub fn play_all(plays: Vec<Play>) {
     if plays.is_empty() {
@@ -81,7 +93,7 @@ pub fn play_all(plays: Vec<Play>) {
         for play in plays {
             let preview = play.preview;
             match play.sound {
-                Some(sound) => play_sound(sound, play.count, preview),
+                Some(sound) => play_sound(sound, play.count, play.volume, preview),
                 None => speak(play),
             }
             let _ = PREVIEW.compare_exchange(preview, 0, Relaxed, Relaxed); // ready, the window shows it
@@ -90,10 +102,11 @@ pub fn play_all(plays: Vec<Play>) {
 }
 
 pub fn beep() {
-    thread::spawn(|| play_sound(Sound::Beep, 1, 0));
+    thread::spawn(|| play_sound(Sound::Beep, 1, 100, 0));
 }
 
-fn play_sound(sound: Sound, count: u32, preview: u32) {
+/// `percent` of the volume of the app.
+fn play_sound(sound: Sound, count: u32, percent: u32, preview: u32) {
     let _one = ONE_SOUND.lock();
     for i in 0..count {
         if stops(preview) {
@@ -102,9 +115,10 @@ fn play_sound(sound: Sound, count: u32, preview: u32) {
         if i > 0 {
             thread::sleep(Duration::from_millis(200));
         }
+        let loud = loudness(part_of(volume(), percent));
         let wav = match sound {
-            Sound::Beep => make_sound(800.0, 0.25, 1, volume()),
-            Sound::Ping => make_sound(1500.0, 0.15, 3, volume()),
+            Sound::Beep => make_sound(800.0, 0.25, 1, BEEP_VOLUME * loud),
+            Sound::Ping => make_sound(1500.0, 0.15, 3, PING_VOLUME * loud),
         };
         // without SND_ASYNC it returns after the sound, so the data lives long enough
         if !unsafe { PlaySoundW(PCWSTR(wav.as_ptr().cast()), None, SND_MEMORY | SND_NODEFAULT) }.as_bool() {
@@ -113,9 +127,9 @@ fn play_sound(sound: Sound, count: u32, preview: u32) {
     }
 }
 
-/// A small wav sound in memory: count beeps with short pauses.
-fn make_sound(tone: f64, seconds: f64, count: usize, volume: u32) -> Vec<u8> {
-    let loud = BEEP_VOLUME * f64::from(volume) / 100.0 * 32767.0;
+/// A small wav sound in memory: count beeps with short pauses. `volume` is 0 to 1.
+fn make_sound(tone: f64, seconds: f64, count: usize, volume: f64) -> Vec<u8> {
+    let loud = volume * 32767.0;
     let beep =
         (0..(f64::from(RATE) * seconds) as u32).map(|n| ((TAU * tone * f64::from(n) / f64::from(RATE)).sin() * loud) as i16);
     let mut samples: Vec<u8> = beep.flat_map(i16::to_le_bytes).collect();
@@ -181,7 +195,7 @@ fn speak_now(voice: &mut Option<(ISpVoice, String)>, play: &Play) -> windows::co
         let Some((voice, _)) = voice else { return Ok(()) };
         voice.SetOutput(None, true)?; // the default device, it can change while the app runs
         voice.SetRate(rate(play.speed))?;
-        voice.SetVolume(volume() as u16)?;
+        voice.SetVolume(part_of(volume(), play.volume) as u16)?;
         voice.Speak(&HSTRING::from(&play.text), (SPF_ASYNC.0 | SPF_IS_NOT_XML.0) as u32, None)?;
         while voice.WaitUntilDone(100).is_ok() && !is_done(voice)? {
             if stops(play.preview) {
@@ -223,8 +237,16 @@ mod tests {
     #[test]
     fn makes_sounds() {
         assert_eq!([rate(1.0), rate(3.0), rate(2.0), rate(50.0), rate(0.01)], [0, 10, 6, 10, -10]);
-        let wav = make_sound(1500.0, 0.15, 3, 100);
+        let wav = make_sound(1500.0, 0.15, 3, 0.5);
         assert_eq!(wav.len(), 44 + (6615 + 3528) * 2 * 3);
-        assert!(make_sound(800.0, 0.25, 1, 0)[44..].iter().all(|&byte| byte == 0));
+        assert!(make_sound(800.0, 0.25, 1, 0.0)[44..].iter().all(|&byte| byte == 0));
+        let loudest = wav[44..].chunks(2).map(|bytes| i16::from_le_bytes([bytes[0], bytes[1]])).max().unwrap();
+        assert!((16000..16400).contains(&loudest));
+    }
+
+    #[test]
+    fn follows_the_volume_of_speech() {
+        assert!(loudness(100) == 1.0 && loudness(0) == 0.0 && (loudness(20) - 0.1).abs() < 0.001);
+        assert_eq!([part_of(33, 100), part_of(80, 50), part_of(1, 10), part_of(50, 0)], [33, 40, 1, 0]);
     }
 }

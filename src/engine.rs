@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
-use crate::rules::{self, Rule, Sound};
+use crate::rules::{self, ROLES, Rule, Side, Sound};
 use crate::{log, root, sound, voices};
 
 const PORT: u16 = 44444;
@@ -27,12 +27,15 @@ pub struct Play {
     pub speed: f64,
     pub count: u32,
     pub voice: String,
+    pub volume: u32,  // percent of the volume of the app
     pub preview: u32, // number of this preview, 0 = reminder of the match
 }
 
 /// All times are seconds of the PC since the app started.
 pub struct Engine {
     pub hero: String,       // chosen in the window
+    pub team: Side,         // chosen in the window, Radiant or Dire
+    pub role: String,       // chosen in the window, one of ROLES
     pub clock: Option<i64>, // None = no match
     pub day: Option<bool>,
     pub fired: Vec<Rule>, // rules that just played, the window takes them out and lets them glow
@@ -85,6 +88,8 @@ impl Engine {
     pub fn new(folder: PathBuf) -> Engine {
         Engine {
             hero: "default".into(),
+            team: Side::Radiant,
+            role: ROLES[0].into(),
             clock: None,
             day: None,
             fired: vec![],
@@ -156,10 +161,10 @@ impl Engine {
         }
         let mut plays = vec![];
         if !text.is_empty() {
-            plays.push(Play { sound: None, text, speed: 1.0, count: 1, voice: self.voice.clone(), preview: 0 });
+            plays.push(Play { sound: None, text, speed: 1.0, count: 1, voice: self.voice.clone(), volume: 100, preview: 0 });
         }
         for rule in self.rules.clone() {
-            if clock < rule.start {
+            if clock < rule.start || !rule.is_for(self.team, &self.role) {
                 continue;
             }
             let number = if rule.interval > 0 { (clock - rule.start) / rule.interval } else { 0 };
@@ -177,6 +182,7 @@ impl Engine {
                 speed: rule.speed,
                 count: rule.count,
                 voice: voice.clone(),
+                volume: rule.volume,
                 preview: 0,
             });
             self.fired.push(rule);
@@ -394,6 +400,30 @@ mod tests {
         engine.clock = None;
         assert_eq!(play_match(&mut engine, 30, 32, "7").len(), 1);
         assert_eq!(play_match(&mut engine, 30, 32, "8").len(), 2);
+    }
+
+    #[test]
+    fn plays_only_the_rules_of_the_team() {
+        let mut engine = engine("team", "a | 00:10 | | | | | | | 40%\nr | 00:10 | | | | | | radiant\nd | 00:10 | | | | | | dire");
+        engine.read_data(&data(5, "1"), 0.0);
+        let plays = engine.count_seconds(5.5);
+        assert_eq!(plays.iter().map(|play| play.volume).collect::<Vec<_>>(), [40, 100]);
+        assert_eq!(texts(plays), ["a", "r"]);
+        engine.team = Side::Dire; // during the match, the rule can be a bit late
+        assert_eq!(texts(engine.count_seconds(6.5)), ["d"]);
+        assert!(engine.count_seconds(7.5).is_empty());
+    }
+
+    #[test]
+    fn plays_only_the_rules_of_the_role() {
+        let text = "a | 00:10\nh | 00:10 | | | | | | | | hard support\nm | 00:10 | | | | | | | | mid lane\n";
+        let mut engine = engine("role", &format!("{text}d | 00:10 | | | | | | dire | | mid lane"));
+        engine.read_data(&data(5, "1"), 0.0);
+        assert_eq!(texts(engine.count_seconds(5.5)), ["a", "h"]);
+        engine.role = "mid lane".into();
+        assert_eq!(texts(engine.count_seconds(6.5)), ["m"]);
+        engine.team = Side::Dire; // a rule with both needs both
+        assert_eq!(texts(engine.count_seconds(7.5)), ["d"]);
     }
 
     #[test]

@@ -62,7 +62,7 @@ pub fn mix(color: u32, other: u32, part: f32) -> u32 {
     channel(16) | channel(8) | channel(0)
 }
 
-pub fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+pub const fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
     RECT { left, top, right, bottom }
 }
 
@@ -169,6 +169,18 @@ impl Canvas {
         if !is_empty(&area) {
             for y in area.top..area.bottom {
                 self.line(y, area.left, area.right).fill(color);
+            }
+        }
+    }
+
+    /// Bring everything in this area closer to one color. part 0 = no change, 1 = only this color.
+    pub fn fade(&mut self, area: RECT, color: u32, part: f32) {
+        let area = overlap(&area, &self.clip);
+        if !is_empty(&area) {
+            for y in area.top..area.bottom {
+                for pixel in self.line(y, area.left, area.right) {
+                    *pixel = mix(*pixel, color, part);
+                }
             }
         }
     }

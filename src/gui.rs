@@ -25,7 +25,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 use crate::draw::*;
 use crate::engine::{self, FileTime, Play};
 use crate::file::ReminderFile;
-use crate::rules::{COLUMNS, Cells, Rule, split_row};
+use crate::rules::{COLUMNS, Cells, ROLES, Rule, Side, clean_percent, read_role, split_row};
 use crate::{log, root, sound, voices};
 
 const TITLE: &str = "Dota 2 reminders";
@@ -34,6 +34,7 @@ const TICK_TIMER: usize = 1;
 const TIP_TIMER: usize = 2;
 const ARROW_TIMER: usize = 3; // scrolls again while an arrow of a scrollbar is pressed
 const GLOW_TIME: f32 = 4.0; // seconds that a rule glows after it played
+const OTHERS: f32 = 0.7; // how much the rows of the other team and the other roles fade
 const GLOW_STEPS: f32 = 16.0; // from full light to normal, one step per tick
 
 const BANNER: i32 = 88;
@@ -60,20 +61,28 @@ const DIGIT_HEIGHT: i32 = 68;
 const DIGIT_STEP: i32 = 24; // from one digit to the next, the light overlaps
 
 /// Columns in the order of the window: number in `COLUMNS`, width, help while a cell is open.
-const SHOWN: [(usize, i32, &str); 7] = [
-    (TEXT_CELL, 280, "text to speak, or [beep] or [ping] for a sound"),
-    (1, 76, "first time, mm:ss, empty = 00:00"),
-    (3, 92, "play again after mm:ss, empty = once"),
-    (END, 76, "last time, mm:ss or inf"),
+const SHOWN: [(usize, i32, &str); COLUMNS.len()] = [
+    (TEXT_CELL, 232, "text to speak, or [beep] or [ping] for a sound"),
+    (VOLUME, 70, "percent of the volume at the top, 0 to 100%"),
+    (SIDE, 92, "common, radiant or dire. Empty = common"),
+    (ROLE, 132, "common, or one of the roles in the list. Empty = common"),
+    (1, 68, "first time, mm:ss, empty = 00:00"),
+    (3, 84, "play again after mm:ss, empty = once"),
+    (END, 74, "last time, mm:ss or inf"),
     (COUNT, 72, "times in a row, 1 to 20"),
-    (TTS, 250, "voice, empty = default TTS"),
-    (SPEED, 140, "like x1.5 or x2, empty = x1"),
+    (TTS, 236, "voice, empty = default TTS"),
+    (SPEED, 128, "like x1.5 or x2, empty = x1"),
 ];
 const TEXT_CELL: usize = 0;
 const END: usize = 2;
 const SPEED: usize = 4;
 const COUNT: usize = 5;
 const TTS: usize = 6;
+const SIDE: usize = 7;
+const VOLUME: usize = 8;
+const ROLE: usize = 9;
+const TEAM_AREA: RECT = rect(321, 101, 417, 132);
+const ROLE_AREA: RECT = rect(475, 101, 608, 132);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Button {
@@ -91,6 +100,8 @@ const BUTTONS: [Button; 6] = [Button::Reload, Button::Mute, Button::Add, Button:
 enum Hit {
     None,
     Hero,
+    Team,
+    Role,
     Voice,
     Button(Button),
     Volume,
@@ -123,6 +134,8 @@ enum Press {
 #[derive(Clone, Copy, PartialEq)]
 enum Focus {
     Hero,
+    Team,
+    Role,
     Voice,
     Button(Button),
     Table,
@@ -131,6 +144,8 @@ enum Focus {
 #[derive(Clone, Copy, PartialEq)]
 enum ListOf {
     Hero,
+    Team,
+    Role,
     Voice,
     Cell,
 }
@@ -203,11 +218,13 @@ struct App {
     selected: Option<usize>,          // line number
     glowing: HashMap<usize, Instant>, // line number -> time when the rule played
     playing: Option<usize>,           // line number of the rule that plays because the user clicked on Play
-    widths: [i32; 7],
+    widths: [i32; COLUMNS.len()],
     top: usize, // first visible row
     left: i32,  // pixels
 
     chosen: String,                 // hero
+    team: Side,                     // of the player, Radiant or Dire
+    role: String,                   // of the player, one of ROLES
     editor: Option<(usize, usize)>, // line number and column of the open cell
     opened: Option<(ListOf, RECT)>, // the open list and its place
     items: Vec<String>,             // of the list
@@ -336,7 +353,16 @@ impl App {
         };
         let last = std::fs::read_to_string(root().join("last_hero.txt")).unwrap_or_default().trim().to_string();
         let chosen = if hero_list().contains(&last) { last } else { "Default".into() };
-        engine::lock().hero = hero_id(&chosen);
+        let team = std::fs::read_to_string(root().join("last_team.txt")).unwrap_or_default();
+        let team = if team.trim() == "dire" { Side::Dire } else { Side::Radiant };
+        let role = std::fs::read_to_string(root().join("last_role.txt")).unwrap_or_default().trim().to_string();
+        let role = if ROLES.contains(&role.as_str()) { role } else { ROLES[0].into() };
+        {
+            let mut engine = engine::lock();
+            engine.hero = hero_id(&chosen);
+            engine.team = team;
+            engine.role = role.clone();
+        }
         write_text(hero_edit, &chosen);
         App {
             window,
@@ -362,6 +388,8 @@ impl App {
             top: 0,
             left: 0,
             chosen,
+            team,
+            role,
             editor: None,
             opened: None,
             items: vec![],
@@ -384,7 +412,7 @@ impl App {
 
     fn button_area(&self, button: Button) -> RECT {
         let (x, y) = match button {
-            Button::Reload => (677, 98),
+            Button::Reload => (self.voice_area().right + 6, 98),
             Button::Mute => (self.width - 56, 98),
             Button::Add => (12, self.height - 48),
             Button::Undo => (68, self.height - 48),
@@ -398,8 +426,9 @@ impl App {
         rect(58, 101, 265, 132)
     }
 
+    /// It gets smaller in a narrow window, so the volume bar has space.
     fn voice_area(&self) -> RECT {
-        rect(392, 101, 671, 132)
+        rect(732, 101, 987.min(self.width - 321), 132)
     }
 
     fn volume_area(&self) -> RECT {
@@ -475,7 +504,7 @@ impl App {
 
     /// The open cell has a list, or arrows for the count.
     fn has_arrow(&self) -> bool {
-        matches!(self.editor_kind(), Some(TEXT_CELL | END | SPEED | COUNT | TTS))
+        matches!(self.editor_kind(), Some(TEXT_CELL | SIDE | VOLUME | ROLE | END | SPEED | COUNT | TTS))
     }
 
     /// Bar of a scrollbar: start and size, if `shown` of `all` fit, and the first one is `first`.
@@ -508,6 +537,8 @@ impl App {
         }
         for (area, hit) in [
             (self.hero_area(), Hit::Hero),
+            (TEAM_AREA, Hit::Team),
+            (ROLE_AREA, Hit::Role),
             (self.voice_area(), Hit::Voice),
             (self.volume_area(), Hit::Volume),
             (layout.down, Hit::ScrollDown),
@@ -529,7 +560,7 @@ impl App {
             return Hit::None;
         }
         if y < layout.body.top {
-            return match (0..7).find(|&column| (self.column_x(column) + self.widths[column] - x).abs() <= 4) {
+            return match (0..SHOWN.len()).find(|&column| (self.column_x(column) + self.widths[column] - x).abs() <= 4) {
                 Some(column) => Hit::Border(column),
                 None if x < self.column_x(0) => Hit::CheckAll,
                 None => Hit::None,
@@ -538,7 +569,7 @@ impl App {
         match row < self.rows.len() {
             true if x < self.column_x(0) => Hit::Check(row),
             true if (self.column_x(0) + self.widths[0]..self.column_x(1)).contains(&x) => Hit::Play(row),
-            true => Hit::Cell(row, (0..7).find(|&column| x < self.column_x(column) + self.widths[column])),
+            true => Hit::Cell(row, (0..SHOWN.len()).find(|&column| x < self.column_x(column) + self.widths[column])),
             false => Hit::None,
         }
     }
@@ -667,7 +698,11 @@ impl App {
         let canvas = &mut self.canvas;
         canvas.text("Hero", rect(14, 101, 58, 132), Font::Text, TEXT, LEFT);
         Self::draw_field(canvas, hero_area, "", focused == self.hero_edit);
-        canvas.text("Default TTS", rect(285, 101, 390, 132), Font::Text, TEXT, LEFT);
+        canvas.text("Side", rect(283, 101, 321, 132), Font::Text, TEXT, LEFT);
+        Self::draw_field(canvas, TEAM_AREA, team_name(self.team), in_window && self.focus == Focus::Team);
+        canvas.text("Role", rect(435, 101, 475, 132), Font::Text, TEXT, LEFT);
+        Self::draw_field(canvas, ROLE_AREA, &self.role, in_window && self.focus == Focus::Role);
+        canvas.text("Default TTS", rect(626, 101, 730, 132), Font::Text, TEXT, LEFT);
         Self::draw_field(canvas, voice_area, &voice, in_window && self.focus == Focus::Voice);
 
         let volume = sound::volume();
@@ -717,6 +752,16 @@ impl App {
         self.canvas.part(&self.images.icons, rect(left, row * 20, left + 20, row * 20 + 20), x - 10, y - 10);
     }
 
+    /// The rule is for the other team or another role. This does not change its checkbox, and it can still be edited.
+    fn is_for_others(&self, number: usize) -> bool {
+        let row = &self.rows[number];
+        if row.rule.is_none() && !row.disabled {
+            return false; // bad rows stay red
+        }
+        Side::read(&row.cells[SIDE]).is_some_and(|side| side != Side::Common && side != self.team)
+            || read_role(&row.cells[ROLE]).is_some_and(|role| !role.is_empty() && role != self.role)
+    }
+
     /// Background and text color of a row.
     fn row_colors(&self, number: usize) -> (u32, u32) {
         let row = &self.rows[number];
@@ -728,6 +773,9 @@ impl App {
                 let (back, ink) = if selected { (SELECTED, WHITE) } else { (PANEL, TEXT) };
                 return (mix(back, GOLD, part), mix(ink, BACK, (part * 1.6).min(1.0)));
             }
+        }
+        if self.is_for_others(number) {
+            return if selected { (SELECTED, WHITE) } else { (BACK, TEXT) }; // the whole row fades
         }
         let dim = row.disabled || row.ended;
         if selected {
@@ -785,13 +833,27 @@ impl App {
                 self.canvas.text(&self.rows[number].cells[shown.0], area, Font::Text, ink, LEFT);
             }
             let plays = self.playing == Some(self.rows[number].line);
-            let (column, color) = if plays { (10, 3) } else { (9, 0) };
-            self.draw_icon(column, color, self.column_x(1) - PLAY_WIDTH / 2, y + ROW / 2);
+            let play_x = self.column_x(1) - PLAY_WIDTH / 2;
+            if !plays {
+                self.draw_icon(9, 0, play_x, y + ROW / 2);
+            }
+            let other = self.is_for_others(number);
+            if other {
+                self.canvas.fade(rect(body.left, y, body.right, y + ROW), back, OTHERS);
+            }
+            if plays {
+                self.draw_icon(10, 3, play_x, y + ROW / 2);
+            }
             self.canvas.set_clip(overlap(&clip, &icons));
             self.canvas.fill(rect(icons.left, y, icons.right, y + ROW), back);
-            for (i, (column, x, _)) in ROW_ICONS.into_iter().enumerate() {
-                let red = i == 1 && self.hover == Hit::Icon(number, i);
-                self.draw_icon(column, if red { 3 } else { 0 }, icons.left + x, y + ROW / 2);
+            for (column, x, _) in ROW_ICONS {
+                self.draw_icon(column, 0, icons.left + x, y + ROW / 2);
+            }
+            if other {
+                self.canvas.fade(rect(icons.left, y, icons.right, y + ROW), back, OTHERS);
+            }
+            if self.hover == Hit::Icon(number, 1) {
+                self.draw_icon(ROW_ICONS[1].0, 3, icons.left + ROW_ICONS[1].1, y + ROW / 2);
             }
         }
         self.canvas.set_clip(overlap(&clip, &body));
@@ -1036,6 +1098,11 @@ impl App {
                 let rule = if disabled { None } else { Rule::read(file.lines[line].trim()) };
                 let mut cells = cells.clone();
                 cells[TTS] = voice_name(&cells[TTS]);
+                for (kind, usual) in [(SIDE, "common"), (VOLUME, "100%"), (ROLE, "common")] {
+                    if cells[kind].is_empty() {
+                        cells[kind] = usual.into();
+                    }
+                }
                 let ended = rule.as_ref().is_some_and(|rule| rule.is_ended(clock));
                 self.rows.push(Row { line, cells, disabled, rule, ended });
             }
@@ -1143,7 +1210,8 @@ impl App {
             return self.show_status("Can not play this rule", RED);
         };
         let voice = if rule.voice.is_empty() { voices::read_voice(file.voice()).unwrap_or_default() } else { rule.voice };
-        sound::start_preview(Play { sound: rule.sound, text: rule.text, speed: rule.speed, count: 1, voice, preview: 0 });
+        let Rule { sound, text, speed, volume, .. } = rule;
+        sound::start_preview(Play { sound, text, speed, count: 1, voice, volume, preview: 0 });
         self.show_playing(Some(line));
     }
 
@@ -1255,13 +1323,17 @@ impl App {
         let (kind, _, help) = SHOWN[column];
         let text = read_text(self.cell_edit).trim().to_string();
         let text = match kind {
-            TTS => voice_id(&text),
-            COUNT if text == "1" => "", // empty = 1
-            _ => &text,
+            TTS => voice_id(&text).to_string(),
+            COUNT if text == "1" => String::new(), // empty = 1
+            SIDE | ROLE if text.eq_ignore_ascii_case("common") => String::new(),
+            SIDE | ROLE => text.to_lowercase(),
+            VOLUME => clean_percent(&text),
+            _ => text,
         };
-        let mut test = ["text", "", "", "", "", "", ""];
+        let mut test = [""; COLUMNS.len()];
+        test[TEXT_CELL] = "text";
         if !text.is_empty() {
-            test[kind] = text;
+            test[kind] = &text;
         }
         if text.contains('|') || text.contains("/*") || text.starts_with("//") || Rule::read(&test.join("|")).is_none() {
             self.show_status(&format!("Wrong {}: {help}", COLUMNS[kind]), RED);
@@ -1269,7 +1341,7 @@ impl App {
         }
         let Some(old) = self.file.as_ref().and_then(|file| file.rows.get(&line)) else { return true };
         let mut cells = old.clone();
-        cells[kind] = text.to_string();
+        cells[kind] = text;
         if cells == *old {
             self.close_editor();
         } else {
@@ -1292,6 +1364,8 @@ impl App {
         self.close_list();
         let field = match owner {
             ListOf::Hero => self.hero_area(),
+            ListOf::Team => TEAM_AREA,
+            ListOf::Role => ROLE_AREA,
             ListOf::Voice => self.voice_area(),
             ListOf::Cell => self.editor_area(),
         };
@@ -1303,7 +1377,8 @@ impl App {
             return;
         }
         let y = if up { field.top - 1 - height } else { field.bottom + 1 };
-        let area = rect(field.left + 1, y, field.right.max(field.left + 120) - 1, y + height);
+        let least = if owner == ListOf::Voice { 255 } else { 120 }; // width
+        let area = rect(field.left + 1, y, field.right.max(field.left + least) - 1, y + height);
         send(self.list, WM_SETREDRAW, 0, 0);
         send(self.list, LB_RESETCONTENT, 0, 0);
         for item in &items {
@@ -1341,13 +1416,18 @@ impl App {
         if self.opened.is_some_and(|(opened, _)| opened == owner) {
             return self.close_list();
         }
-        let texts = |texts: &[&str]| texts.iter().map(|text| text.to_string()).collect();
+        let texts = |texts: &[&str]| texts.iter().map(|text| text.to_string()).collect::<Vec<_>>();
         let (items, marked) = match owner {
             ListOf::Hero => (hero_list(), self.chosen.clone()),
+            ListOf::Team => (texts(&["radiant", "dire"]), team_name(self.team).into()),
+            ListOf::Role => (texts(&ROLES), self.role.clone()),
             ListOf::Voice => (voice_list(), self.file.as_ref().map_or(String::new(), |file| voice_name(file.voice()))),
             ListOf::Cell => {
                 let items = match self.editor_kind() {
                     Some(TEXT_CELL) => texts(&["[beep]", "[ping]"]),
+                    Some(SIDE) => texts(&["common", "radiant", "dire"]),
+                    Some(ROLE) => [texts(&["common"]), texts(&ROLES)].concat(),
+                    Some(VOLUME) => (1..=10).rev().map(|step| format!("{}%", step * 10)).collect(),
                     Some(END) => texts(&["inf"]),
                     Some(SPEED) => texts(&["", "x1.5", "x2", "x3"]),
                     Some(TTS) => [vec![String::new()], voice_list()].concat(),
@@ -1371,6 +1451,8 @@ impl App {
         self.close_list();
         match owner {
             ListOf::Hero => self.choose_hero(item),
+            ListOf::Team => self.choose_team(if item == "dire" { Side::Dire } else { Side::Radiant }),
+            ListOf::Role => self.choose_role(item),
             ListOf::Voice => self.change(|file| file.set_voice(voice_id(&item))),
             ListOf::Cell => {
                 write_text(self.cell_edit, &item);
@@ -1415,6 +1497,34 @@ impl App {
         }
     }
 
+    /// Rules of the other team do not play. Works at once, also with unsaved changes, and is remembered for the next start.
+    fn choose_team(&mut self, team: Side) {
+        if team == self.team {
+            return;
+        }
+        self.team = team;
+        engine::lock().team = team;
+        if let Err(error) = std::fs::write(root().join("last_team.txt"), team_name(team)) {
+            log(&format!("Team ERROR: {error}"));
+        }
+        self.redraw(rect(0, BANNER, self.width, TOP));
+        self.redraw_table();
+    }
+
+    /// The same for the role: rules of other roles do not play.
+    fn choose_role(&mut self, role: String) {
+        if role == self.role {
+            return;
+        }
+        if let Err(error) = std::fs::write(root().join("last_role.txt"), &role) {
+            log(&format!("Role ERROR: {error}"));
+        }
+        engine::lock().role = role.clone();
+        self.role = role;
+        self.redraw(rect(0, BANNER, self.width, TOP));
+        self.redraw_table();
+    }
+
     /// Hide the search and show the chosen hero again.
     fn close_hero(&mut self) {
         if self.opened.is_some_and(|(owner, _)| owner == ListOf::Hero) {
@@ -1440,7 +1550,7 @@ impl App {
 
     /// Tab goes through all parts of the window.
     fn next_focus(&mut self) {
-        let mut all = vec![Focus::Hero, Focus::Voice];
+        let mut all = vec![Focus::Hero, Focus::Team, Focus::Role, Focus::Voice];
         all.extend(BUTTONS.into_iter().filter(|&button| self.is_enabled(button)).map(Focus::Button));
         all.push(Focus::Table);
         let place = all.iter().position(|&focus| focus == self.focus).unwrap_or(all.len() - 1);
@@ -1624,7 +1734,14 @@ impl App {
             return;
         }
         let opened = self.opened.map(|(owner, _)| owner);
-        if !matches!((hit, opened), (Hit::Hero, Some(ListOf::Hero)) | (Hit::Voice, Some(ListOf::Voice))) {
+        let own = match hit {
+            Hit::Hero => Some(ListOf::Hero),
+            Hit::Team => Some(ListOf::Team),
+            Hit::Role => Some(ListOf::Role),
+            Hit::Voice => Some(ListOf::Voice),
+            _ => None,
+        };
+        if own.is_none() || own != opened {
             self.close_list();
         }
         if !self.finish_edit() && matches!(hit, Hit::Check(_) | Hit::Cell(..) | Hit::Play(_) | Hit::Icon(..) | Hit::CheckAll) {
@@ -1658,6 +1775,14 @@ impl App {
             Hit::Hero => {
                 self.focus_on(Focus::Hero);
                 self.toggle_list(ListOf::Hero);
+            }
+            Hit::Team => {
+                self.focus_on(Focus::Team);
+                self.toggle_list(ListOf::Team);
+            }
+            Hit::Role => {
+                self.focus_on(Focus::Role);
+                self.toggle_list(ListOf::Role);
             }
             Hit::Voice => {
                 self.focus_on(Focus::Voice);
@@ -1835,6 +1960,8 @@ impl App {
         }
         match (self.focus, key) {
             (_, VK_TAB) => self.next_focus(),
+            (Focus::Team, VK_DOWN | VK_SPACE | VK_RETURN) => self.toggle_list(ListOf::Team),
+            (Focus::Role, VK_DOWN | VK_SPACE | VK_RETURN) => self.toggle_list(ListOf::Role),
             (Focus::Voice, VK_DOWN | VK_SPACE | VK_RETURN) => self.toggle_list(ListOf::Voice),
             (Focus::Button(button), VK_SPACE | VK_RETURN) => self.use_button(button),
             (Focus::Table, VK_RETURN) => self.edit(0),
@@ -1914,6 +2041,11 @@ impl App {
 
 // -------------------------------------------------------------------- messages of Windows
 
+/// Radiant or Dire, as in the list and in last_team.txt.
+fn team_name(team: Side) -> &'static str {
+    if team == Side::Dire { "dire" } else { "radiant" }
+}
+
 /// None if the app is already working: Windows called us from inside of one of its functions.
 fn with_app<T>(action: impl FnOnce(&mut App) -> T) -> Option<T> {
     let result = APP.with(|app| app.try_borrow_mut().ok()?.as_mut().map(action));
@@ -1974,7 +2106,7 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, a: WPARAM, b: 
             return LRESULT(1);
         }
         WM_GETMINMAXINFO => {
-            let (x, y) = window_size(980, 380);
+            let (x, y) = window_size(1138, 380);
             unsafe { (*(b.0 as *mut MINMAXINFO)).ptMinTrackSize = POINT { x, y } };
             Some(())
         }
@@ -2140,7 +2272,7 @@ fn open_window() -> windows::core::Result<()> {
             ..Default::default()
         };
         RegisterClassW(&class);
-        let (width, height) = window_size(1180, 640);
+        let (width, height) = window_size(1382, 640);
         let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
         let title = HSTRING::from(TITLE);
         let window = CreateWindowExW(
