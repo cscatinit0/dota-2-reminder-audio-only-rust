@@ -4,8 +4,8 @@ Reads the game clock from Dota 2 and plays audio reminders. A window edits the r
 Windows only, Rust, native Windows API. Few crates: `windows`, `serde_json`, `png`, and `winresource` for the build.
 
 ## Files
-Rust code is in `src`, pictures of the window in `assets` (all inside the exe). Everything the user opens or edits is in the project folder.
-- `src/main.rs`: start. `--setup` and `--voices` are for the .bat files. `root()` is the folder of the exe, or the project folder if it runs from `target`.
+Rust code is in `src`, pictures and texts in `assets` (all inside the exe). The exe needs no other files and works in any folder. Everything the user or the app changes is in `%APPDATA%\Dota2Reminder`: `reminders`, `TTS_options.txt`, `last_hero.txt`, `volume.txt`.
+- `src/main.rs`: start. `--setup` and `--voices` are for the .bat files. `root()` is `%APPDATA%\Dota2Reminder`. `prepare()` makes it at the first start and copies the files that older versions had next to the exe.
 - `src/rules.rs`: reads one line of a reminder file.
 - `src/engine.rs`: game clock and reminders. Local server on port 44444 gets data from Dota. All its functions get the time as a parameter, so tests need no waiting.
 - `src/sound.rs`: beeps (`PlaySoundW`) and speech (SAPI). `src/voices.rs`: installed voices and `TTS_options.txt`.
@@ -15,11 +15,12 @@ Rust code is in `src`, pictures of the window in `assets` (all inside the exe). 
 - `src/setup.rs`: Dota config, launch option check, autostart (registry key `Run` of the user).
 - `build.rs`: puts icon and manifest in the exe.
 - `assets/banner_day.png`, `banner_night.png`: picture on top of the window, own drawing, follows day and night of the game, night if no match. It has an orrery that works as a clock: `planets.png` are its planets, inner = hour, middle = minute, outer = second of the PC time, 12 at the top. It has 16 rows, each moved by 1/4 pixel, because pictures are drawn on whole pixels and the seconds would wiggle. `checked.png`, `unchecked.png`: checkbox of a rule, `mixed.png`: box in the header if only some rules are on. `digits.png`: glowing Consolas digits of the game clock. `sun.png`, `moon.png`: day and night. `icons.png`: icons of the buttons.
-- `reminders/<hero>.txt`: reminders of one hero. `reminders/default.txt`: heroes without a file. The user edits these.
-- `heroes.txt`: names for the hero list. `last_hero.txt`: hero chosen last time, `volume.txt`: volume 0 to 100 (both not in git).
-- `TTS_options.txt`: installed voices with ids. `tts_options.bat` fills it, old ids stay the same. The button beside Default TTS does the same and updates all TTS lists.
-- `gamestate_integration_runes.cfg`: tells Dota to send data about every 0.1 seconds (`heartbeat`). With heartbeat 1.0 a message came every 1.07 seconds, not when the clock changed (measured), so our clock needed up to 15 seconds to become exact. `setup.bat` copies it to the Dota folder.
-- `build.bat`: makes `Dota2Reminder.exe` in the project folder with cargo. The exe reads reminders and settings next to it. `target` and the exe are not in git.
+- `reminders/<hero>.txt`: reminders of one hero. `reminders/default.txt`: heroes without a file. The user edits the ones in `%APPDATA%`. The folder in the project is only copied at the first start.
+- `assets/default.txt`: made if there is no `default.txt`. It has no voice, because voices are different on every computer.
+- `assets/heroes.txt`: names for the hero list. `last_hero.txt`: hero chosen last time, `volume.txt`: volume 0 to 100.
+- `TTS_options.txt`: installed voices with ids. The first start makes it. `tts_options.bat` fills it, old ids stay the same. The button beside Default TTS does the same and updates all TTS lists.
+- `gamestate_integration_runes.cfg`: tells Dota to send data about every 0.1 seconds (`heartbeat`). With heartbeat 1.0 a message came every 1.07 seconds, not when the clock changed (measured), so our clock needed up to 15 seconds to become exact. It is inside the exe, `setup.bat` writes it to the Dota folder.
+- `build.bat`: makes `Dota2Reminder.exe` in the project folder with cargo. `target` and the exe are not in git.
 - `icon.ico`: icon of the window and the exe, own drawing: orrery like the one of Oracle, moon crescent at the bottom left of the sun, outer ring with red gems. The gap at the top of the ring belongs to the design, it is not broken. After changing it, run `build.bat`.
 - `icon.svg`: animated version of the icon for browsers and the README.
 - `README.md`: how to use the app, for users. `screenshots`: its pictures.
@@ -27,7 +28,7 @@ Rust code is in `src`, pictures of the window in `assets` (all inside the exe). 
 ## Test
 - `cargo test`: times, rules, clock, file editing. `cargo fmt` before a commit.
 - To see messages and errors, start the exe in a terminal.
-- `REMINDER_PORT=44555` starts the app on another port, to send it fake Dota data while the real app runs. Copy the exe with `reminders` to another folder for that, so tests do not change files of the user.
+- `REMINDER_PORT=44555` starts the app on another port, to send it fake Dota data while the real app runs. Also set `APPDATA` to another folder for that, so tests do not change files of the user.
 
 ## How it works
 - One reminder line is called a rule.

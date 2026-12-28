@@ -39,7 +39,9 @@ Closing the window stops the app.
 
 ## The .exe
 - After changing the code, close the app and run `build.bat` again.
-- To use it on another computer, copy `Dota2Reminder.exe`, `setup.bat`, `tts_options.bat`, `reminders`, `heroes.txt`, `TTS_options.txt` and `gamestate_integration_runes.cfg` together, then run `setup.bat` there. Voices can be different there.
+- It works in any folder and needs no other files. If you move it, run `setup.bat` again beside it, or autostart does not find it.
+- To use it on another computer, copy `Dota2Reminder.exe` and `setup.bat`, and run `setup.bat` there. To take your reminders with you, copy the folder below too. Voices can be different there.
+- Your reminders and settings are in `%APPDATA%\Dota2Reminder`. Press Win+R and paste this to open it. The first start makes this folder. If there is a `reminders` folder beside the .exe, it copies your files from there once, and does not use the old ones any more.
 - The .exe is not signed, so Windows or an antivirus can show a warning.
 
 ## Edit reminders in the window
@@ -81,7 +83,7 @@ ping runes | 00:00 | inf | 02:00 | x2 | | |
 ```
 
 ## Edit reminders in a text editor
-Files are in the `reminders` folder: `oracle.txt`, `shadow_fiend.txt`, and so on. Small letters, `_` for spaces.
+Files are in the folder `%APPDATA%\Dota2Reminder\reminders`: `oracle.txt`, `shadow_fiend.txt`, and so on. Small letters, `_` for spaces.
 
 ```
 // comment
@@ -113,8 +115,7 @@ Not every Windows voice works in the app. `TTS_options.txt` shows the ones that 
 - `Dota2Reminder.exe`: the app
 - `build.bat`: makes `Dota2Reminder.exe`
 - `setup.bat`: installs the Dota config
-- `tts_options.bat`: fills `TTS_options.txt`
-- `reminders`: reminder files
+- `tts_options.bat`: fills `TTS_options.txt` in `%APPDATA%\Dota2Reminder`
+- `reminders`: reminder files for the first start
 - `icon.ico`: icon of the app, `icon.svg`: animated version, open it in a browser
-- `heroes.txt`: names in the hero list
-- `src`: Rust code, `assets`: pictures of the window
+- `src`: Rust code, `assets`: pictures, hero names and first reminders, all inside the .exe

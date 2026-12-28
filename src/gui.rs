@@ -237,7 +237,7 @@ fn hero_id(name: &str) -> String {
 
 /// Default, then heroes with their own file, then all other heroes.
 fn hero_list() -> Vec<String> {
-    let text = std::fs::read_to_string(root().join("heroes.txt")).unwrap_or_default();
+    let text = include_str!("../assets/heroes.txt");
     let mut heroes: Vec<String> = text.lines().map(|name| name.trim().to_string()).filter(|name| !name.is_empty()).collect();
     let mut files: Vec<String> = std::fs::read_dir(root().join("reminders"))
         .into_iter()

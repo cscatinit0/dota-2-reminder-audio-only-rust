@@ -7,25 +7,26 @@ It reads the game clock from Dota 2 and plays beeps or speaks text at set times.
 - All reminders come from text files. The only one in code is "Clock is 0 seconds." at 0:00, to check sync.
 
 ## Files
-Rust code in `src`, pictures in `assets`, all other files in the project folder.
+Rust code in `src`, pictures and texts in `assets`. All of `assets` and the Dota config are inside the exe, so it works in any folder. All files that the user or the app changes are in `%APPDATA%\Dota2Reminder`: `reminders`, `last_hero.txt`, `volume.txt`, `TTS_options.txt`. The first start makes this folder, and copies these files if they are next to the exe.
 - `src/main.rs`: start, `--setup` and `--voices`. `src/gui.rs`: the window
 - `src/draw.rs`: colors, fonts and drawing. `assets/banner_day.png`, `assets/banner_night.png`: picture on top, `assets/planets.png`: three planets for hour, minute and second. Put all pictures inside the exe
 - `src/engine.rs`: server and timing. `src/rules.rs`: reads one reminder line. `src/file.rs`: edits a reminder file
 - `src/sound.rs`: sound and speech
 - `reminders/default.txt`, `reminders/oracle.txt`: reminder files
-- `heroes.txt`: all Dota 2 hero names, one per line
+- `assets/heroes.txt`: all Dota 2 hero names, one per line
 - `last_hero.txt`: hero chosen last time, `volume.txt`: volume of the app
-- `TTS_options.txt`: installed voices with ids
+- `TTS_options.txt`: installed voices with ids. Make it at the first start
+- `assets/default.txt`: first `default.txt`, without a voice
 - `src/voices.rs`, `tts_options.bat`: fill `TTS_options.txt`
 - `gamestate_integration_runes.cfg`: Dota config
 - `src/setup.rs`, `setup.bat`: install
-- `build.bat`: makes `Dota2Reminder.exe` in the project folder with cargo: one file, no console. The exe reads all other files next to it. `build.rs` puts icon and manifest in it
+- `build.bat`: makes `Dota2Reminder.exe` in the project folder with cargo: one file, no console. `build.rs` puts icon and manifest in it
 - `icon.ico`: icon of the window, taskbar and exe, 16 to 256 px: orrery like the one of Oracle: gold sun with a moon crescent at its bottom left, teal plate, three orbits with one planet each, outer ring with six red gems, wide at the bottom, thin at the top with a gap (part of the design, not broken), gold pointer at the bottom. Simpler for small sizes
 - `icon.svg`: the same icon, animated with CSS: the planets are the clock (inner = hour, middle = minute, outer = second) and show the PC time when opened in a browser. Show it on top of the README
 - `README.md`: how to install and use the app
 - `CLAUDE.md`: short docs: files, how it works, reminder format, rules
 - `AGENTS.md`: one line that points to `CLAUDE.md`
-- `.gitignore`: `last_hero.txt`, `volume.txt`, `.root`, `target/`, `*.exe`
+- `.gitignore`: `TTS_options.txt`, `last_hero.txt`, `volume.txt`, `.root`, `target/`, `*.exe`
 
 Every .bat file: `@echo off`, `cd /d "%~dp0"`, run the exe or cargo, `pause`.
 `setup.bat` and `tts_options.bat` stop with a message if the exe is missing. The exe attaches to the console of the .bat file to show its messages.

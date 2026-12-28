@@ -8,8 +8,6 @@ use windows::Win32::System::Registry::{
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
-use crate::root;
-
 const CONFIG: &str = "gamestate_integration_runes.cfg";
 const OPTION: &str = "-gamestateintegration";
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run"); // programs that start with Windows
@@ -60,7 +58,7 @@ fn install_config(cfg: &Path) -> std::io::Result<PathBuf> {
     let folder = cfg.join("gamestate_integration");
     fs::create_dir_all(&folder)?;
     let target = folder.join(CONFIG);
-    fs::copy(root().join(CONFIG), &target)?;
+    fs::write(&target, include_str!("../gamestate_integration_runes.cfg"))?;
     Ok(target)
 }
 
@@ -90,9 +88,9 @@ pub fn run() {
     let steam = find_steam();
     match steam.as_deref().and_then(find_dota).map(|cfg| install_config(&cfg)) {
         Some(Ok(path)) => println!("OK    Dota config: {}", path.display()),
-        Some(Err(error)) => println!("ERROR can not copy {CONFIG}: {error}"),
+        Some(Err(error)) => println!("ERROR can not write {CONFIG}: {error}"),
         None => {
-            println!("ERROR Dota 2 not found. Copy {CONFIG} by hand to:");
+            println!("ERROR Dota 2 not found. Copy {CONFIG} of the project by hand to:");
             println!(r"      dota 2 beta\game\dota\cfg\gamestate_integration");
         }
     }

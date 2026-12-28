@@ -1,9 +1,0 @@
-// Voices of this computer. Run tts_options.bat to fill again.
-// Use id in reminder files.
-
-id | voice                         | language | gender
-1  | Microsoft Hazel Desktop       | en-GB    | Female
-2  | Microsoft Hazel               | en-GB    | Female
-3  | Microsoft Zira Desktop        | en-US    | Female
-4  | Microsoft George              | en-GB    | Male
-5  | Microsoft Susan               | en-GB    | Female
